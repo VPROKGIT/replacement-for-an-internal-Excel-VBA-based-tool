@@ -1,0 +1,53 @@
+<div class="tools">
+    <input type="search" placeholder="Search paths, operations, models" aria-label="Search"
+           [value]="filter()" (input)="filter.set($any($event.target).value)"/>
+</div>
+
+<nav class="outline" aria-label="Document outline">
+    @for (section of items(); track section.label) {
+        <div class="section">
+            <div class="section-head" [class.selected]="isSelected(section)" role="button" tabindex="0"
+                 (click)="store.select(section.path)" (keydown.enter)="store.select(section.path)">
+                <span>{{ section.label }}</span>
+                @if (section.path.length > 0) {
+                    <span class="count">{{ section.children.length }}</span>
+                }
+                @if (level(section); as l) {
+                    <span class="dot" [class.error]="l === 'error'"></span>
+                }
+            </div>
+            <ng-container *ngTemplateOutlet="branch; context: { $implicit: section.children, depth: 0 }"/>
+            @if (section.children.length === 0 && section.path.length > 0) {
+                <p class="empty">None yet</p>
+            }
+        </div>
+    }
+</nav>
+
+<ng-template #branch let-items let-depth="depth">
+    @for (item of items; track item.path.join('/')) {
+        @if (shown(item)) {
+            <div class="row" role="button" tabindex="0"
+                 [class.selected]="isSelected(item)" [class.inside]="contains(item)"
+                 [style.padding-left.px]="8 + depth * 14"
+                 (click)="store.select(item.path)" (keydown.enter)="store.select(item.path)">
+                @if (item.children.length > 0) {
+                    <button type="button" class="chevron" [class.open]="open(item)" [attr.aria-label]="open(item) ? 'Collapse' : 'Expand'"
+                            (click)="toggle($event, item)">&#9656;</button>
+                } @else {
+                    <span class="chevron-space"></span>
+                }
+                @if (item.method) {
+                    <span class="method" [attr.data-method]="item.method">{{ item.method }}</span>
+                }
+                <span class="label" [class.mono]="item.path[0] === 'paths' && !item.method">{{ item.label }}</span>
+                @if (level(item); as l) {
+                    <span class="dot" [class.error]="l === 'error'"></span>
+                }
+            </div>
+            @if (item.children.length > 0 && open(item)) {
+                <ng-container *ngTemplateOutlet="branch; context: { $implicit: item.children, depth: depth + 1 }"/>
+            }
+        }
+    }
+</ng-template>

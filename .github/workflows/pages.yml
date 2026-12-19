@@ -1,0 +1,90 @@
+# Tests both browser editors and publishes them together to GitHub Pages:
+#   https://<user>.github.io/<repository>/          the template editor (json-editor/)
+#   https://<user>.github.io/<repository>/swagger/  the Swagger editor (swagger-editor/)
+#
+# One-time setup in the repository: Settings > Pages > Source: "GitHub Actions".
+# The site is replaced on every push to main that changes either editor. Pull requests only run
+# the tests and the builds.
+
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'json-editor/**'
+      - 'swagger-editor/**'
+      - '.github/workflows/pages.yml'
+  pull_request:
+    paths:
+      - 'json-editor/**'
+      - 'swagger-editor/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  NG_CLI_ANALYTICS: 'false'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Angular 17 supports Node 18 and 20.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            json-editor/package-lock.json
+            swagger-editor/package-lock.json
+
+      - name: Template editor - install
+        working-directory: json-editor
+        run: npm ci
+      - name: Template editor - tests
+        working-directory: json-editor
+        run: npx ng test --watch=false --browsers=ChromeHeadlessCI
+      # Each site lives under a sub-path, so every link in its page must be relative to that.
+      - name: Template editor - build
+        working-directory: json-editor
+        run: npx ng build --base-href "/${{ github.event.repository.name }}/"
+
+      - name: Swagger editor - install
+        working-directory: swagger-editor
+        run: npm ci
+      - name: Swagger editor - tests
+        working-directory: swagger-editor
+        run: npx ng test --watch=false --browsers=ChromeHeadlessCI
+      - name: Swagger editor - build
+        working-directory: swagger-editor
+        run: npx ng build --base-href "/${{ github.event.repository.name }}/swagger/"
+
+      - name: Put both in one site
+        run: |
+          mkdir -p site/swagger
+          cp -r json-editor/dist/json-editor/browser/. site/
+          cp -r swagger-editor/dist/swagger-editor/browser/. site/swagger/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
