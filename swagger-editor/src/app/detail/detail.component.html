@@ -1,0 +1,378 @@
+﻿<header class="head">
+    <nav class="crumbs" aria-label="Where this is">
+        @for (crumb of breadcrumb(); track $index; let last = $last) {
+            <button type="button" class="link" (click)="store.select(crumb.path)">{{ crumb.label }}</button>
+            <span class="sep">/</span>
+        }
+    </nav>
+    <div class="title-row">
+        @if (method(); as m) {
+            <span class="method big" [attr.data-method]="m">{{ m }}</span>
+        }
+        @if (parent()?.renamable) {
+            <input class="title-input" [class.mono]="path()[0] === 'paths'" [value]="title()" aria-label="Name"
+                   [size]="title().length + 2"
+                   title="Rename: references to it are updated too" (change)="renameTo($event)" (keydown.enter)="$any($event.target).blur()"/>
+        } @else {
+            <h1 [class.mono]="path()[0] === 'paths' && path().length === 2">{{ title() }}</h1>
+        }
+        <span class="chip">{{ kind() }}</span>
+        <div class="actions">
+            @if (parent(); as p) {
+                <button type="button" class="ghost icon" title="Move up" aria-label="Move up" [disabled]="p.index <= 0"
+                        (click)="store.move(p.path, path()[path().length - 1], -1)">&uarr;</button>
+                <button type="button" class="ghost icon" title="Move down" aria-label="Move down" [disabled]="p.index >= p.size - 1"
+                        (click)="store.move(p.path, path()[path().length - 1], 1)">&darr;</button>
+            }
+            @if (path().length > 0 && value() !== undefined) {
+                <button type="button" class="ghost danger" (click)="deleteHere()">Delete</button>
+            }
+        </div>
+    </div>
+    <div class="tabs" role="tablist">
+        <button type="button" role="tab" [class.active]="tab() === 'form'" [attr.aria-selected]="tab() === 'form'" (click)="tab.set('form')">Form</button>
+        <button type="button" role="tab" [class.active]="tab() === 'source'" [attr.aria-selected]="tab() === 'source'" (click)="tab.set('source')">
+            {{ store.kind() === 'json' ? 'JSON' : 'YAML' }}
+        </button>
+    </div>
+</header>
+
+@if (issues().length > 0) {
+    <details class="issues" [open]="issues().length <= 6">
+        <summary>{{ issues().length }} problem(s) here</summary>
+        <ul>
+            @for (issue of issues(); track $index) {
+                <li [class.error]="issue.level === 'error'">
+                    @if (where(issue); as w) {
+                        <button type="button" class="link mono" (click)="openIssue(issue)">{{ w }}</button>
+                    }
+                    <span>{{ issue.message }}</span>
+                </li>
+            }
+        </ul>
+    </details>
+}
+
+@if (tab() === 'source') {
+    <section class="card">
+        <p class="hint">
+            The {{ store.kind() === 'json' ? 'JSON' : 'YAML' }} of this part. Edit and apply; the form and checks follow.
+            @if (store.kind() === 'yaml') { Comments typed here are not kept. }
+        </p>
+        <textarea class="source mono" spellcheck="false" [value]="sourceText()" (input)="sourceText.set($any($event.target).value)"></textarea>
+        @if (sourceError(); as error) {
+            <p class="hint error">Not applied: {{ error }}</p>
+        }
+        <div class="row-buttons">
+            <button type="button" class="primary" (click)="applySource()">Apply</button>
+            <button type="button" class="ghost" (click)="resetSource()">Reset</button>
+        </div>
+    </section>
+} @else {
+    @switch (pageKind()) {
+        @case ('object') {
+            @if (objectFields().simple.length > 0 || objectFields().hidden.length > 0) {
+                <section class="card">
+                    <div class="grid">
+                        @for (field of objectFields().simple; track field.key) {
+                            <ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: field }"/>
+                        }
+                    </div>
+                    @if (objectFields().hidden.length > 0) {
+                        <div class="more">
+                            <select aria-label="Add a field" (change)="revealField($event)">
+                                <option value="">+ More fields ({{ objectFields().hidden.length }})</option>
+                                @for (field of objectFields().hidden; track field.key) {
+                                    <option [value]="field.key">{{ field.key }}</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                </section>
+            }
+
+            @if (missingMethods().length > 0) {
+                <section class="card">
+                    <h2>Operations</h2>
+                    <div class="chips">
+                        @for (m of missingMethods(); track m) {
+                            <button type="button" class="ghost method-add" [attr.data-method]="m" (click)="addMethod(m)">+ {{ m.toUpperCase() }}</button>
+                        }
+                    </div>
+                </section>
+            }
+
+            @for (n of objectFields().nested; track n.field.key) {
+                <ng-container *ngTemplateOutlet="nestedTpl; context: { $implicit: n }"/>
+            }
+
+            @if (addableFields().length > 0) {
+                <section class="card add-card">
+                    <span class="hint">Add:</span>
+                    @for (field of addableFields(); track field.key) {
+                        <button type="button" class="ghost small" [title]="field.hint ?? ''" (click)="addField(field)">
+                            + {{ field.key }}@if (field.required) {<b class="req">*</b>}
+                        </button>
+                    }
+                </section>
+            }
+
+            @if (objectFields().extensions.length > 0 || path().length > 0) {
+                <section class="card">
+                    <h2>Extensions <span class="hint normal">x-&hellip; fields of your own, ignored by the specification</span></h2>
+                    @for (field of objectFields().extensions; track field.key) {
+                        <div class="ext">
+                            <code>{{ field.key }}</code>
+                            <input type="text" class="mono" [value]="loose(field.value)" [attr.aria-label]="field.key" (change)="setLoose(field, $event)"/>
+                            <button type="button" class="ghost icon danger" title="Remove" aria-label="Remove" (click)="store.remove(field.path)">&#10005;</button>
+                        </div>
+                    }
+                    <div class="ext add">
+                        <input type="text" class="mono" placeholder="x-name" aria-label="New extension" [value]="newExtension()"
+                               (input)="newExtension.set($any($event.target).value)" (keydown.enter)="addExtension()"/>
+                        <button type="button" class="ghost small" (click)="addExtension()">+ Extension</button>
+                    </div>
+                </section>
+            }
+
+            @if (objectFields().unknown.length > 0) {
+                <section class="card bad">
+                    <h2>Not in the specification</h2>
+                    <p class="hint">The specification does not allow these fields here. Rename them to "x-&hellip;" to keep them as extensions, or remove them.</p>
+                    @for (field of objectFields().unknown; track field.key) {
+                        <div class="ext">
+                            <code>{{ field.key }}</code>
+                            <input type="text" class="mono" [value]="loose(field.value)" [attr.aria-label]="field.key" (change)="setLoose(field, $event)"/>
+                            <button type="button" class="ghost icon danger" title="Remove" aria-label="Remove" (click)="store.remove(field.path)">&#10005;</button>
+                        </div>
+                    }
+                </section>
+            }
+        }
+
+        @case ('map') {
+            <section class="card">
+                <ng-container *ngTemplateOutlet="entriesTpl; context: { $implicit: pageEntries(), listPath: path(), list: false }"/>
+                <div class="add-entry">
+                    <input type="text" [class.mono]="path()[0] === 'paths' || path()[path().length - 1] === 'responses'"
+                           [placeholder]="keyRule() ? 'Name: ' + keyRule() : 'Name'" aria-label="New entry name"
+                           [value]="newKey()" (input)="newKey.set($any($event.target).value)" (keydown.enter)="addEntryHere()"/>
+                    <button type="button" class="primary" (click)="addEntryHere()">+ Add</button>
+                </div>
+                @if (newKeyError(); as error) {
+                    <p class="hint error">{{ error }}</p>
+                }
+            </section>
+            @if (pageExtensions().length > 0) {
+                <section class="card">
+                    <h2>Extensions</h2>
+                    @for (field of pageExtensions(); track field.key) {
+                        <div class="ext">
+                            <code>{{ field.key }}</code>
+                            <input type="text" class="mono" [value]="loose(field.value)" [attr.aria-label]="field.key" (change)="setLoose(field, $event)"/>
+                            <button type="button" class="ghost icon danger" title="Remove" aria-label="Remove" (click)="store.remove(field.path)">&#10005;</button>
+                        </div>
+                    }
+                </section>
+            }
+        }
+
+        @case ('list') {
+            <section class="card">
+                <ng-container *ngTemplateOutlet="entriesTpl; context: { $implicit: pageEntries(), listPath: path(), list: true }"/>
+                <div class="add-entry">
+                    <button type="button" class="primary" (click)="store.addItem(path())">+ Add item</button>
+                </div>
+            </section>
+        }
+
+        @case ('missing') {
+            <section class="card">
+                <p>"{{ title() }}" is not in the document.</p>
+                <button type="button" class="primary" (click)="createHere()">Create it</button>
+            </section>
+        }
+
+        @default {
+            @if (pageField(); as field) {
+                <section class="card">
+                    <div class="grid">
+                        <ng-container *ngTemplateOutlet="fieldTpl; context: { $implicit: field }"/>
+                    </div>
+                </section>
+            }
+        }
+    }
+
+    @if (usedBy().length > 0) {
+        <section class="card">
+            <h2>Used by <span class="count">{{ usedBy().length }}</span></h2>
+            <div class="links">
+                @for (use of usedBy(); track $index) {
+                    <button type="button" class="link" (click)="store.selectNearest(use)">{{ usedByLabel(use) }}</button>
+                }
+            </div>
+        </section>
+    } @else if ((path()[0] === 'definitions' || path()[0] === 'parameters' || path()[0] === 'responses') && path().length === 2) {
+        <p class="hint unused">Nothing in this document refers to this yet.</p>
+    }
+}
+
+<!-- One field of an object, with the control its kind needs. -->
+<ng-template #fieldTpl let-field>
+    <div class="field" [class.wide]="field.kind === 'longtext' || field.kind === 'any' || field.kind === 'textList' || field.kind === 'enumList'"
+         [class.has-issue]="field.issues.length > 0">
+        <label class="field-label" [attr.for]="'field-' + field.key">
+            <code>{{ field.key }}</code>
+            @if (field.required) {
+                <b class="req" title="Required">*</b>
+            }
+        </label>
+        @switch (field.kind) {
+            @case ('enum') {
+                <select [id]="'field-' + field.key" (change)="setEnum(field, $event)">
+                    <option value="" [selected]="!field.present">{{ field.required ? '(choose)' : '(not set)' }}</option>
+                    @if (field.present && enumIndex(field) < 0) {
+                        <option value="" selected>{{ loose(field.value) }} (not allowed)</option>
+                    }
+                    @for (option of field.options; track $index) {
+                        <option [value]="$index" [selected]="$index === enumIndex(field)">{{ loose(option) }}</option>
+                    }
+                </select>
+            }
+            @case ('boolean') {
+                <select [id]="'field-' + field.key" (change)="setBoolean(field, $event)">
+                    <option value="" [selected]="!field.present">(not set)</option>
+                    <option value="true" [selected]="field.value === true">true</option>
+                    <option value="false" [selected]="field.value === false">false</option>
+                </select>
+            }
+            @case ('number') {
+                <input [id]="'field-' + field.key" type="number" [value]="field.value ?? ''" (change)="setNumber(field, $event)"/>
+            }
+            @case ('longtext') {
+                <textarea [id]="'field-' + field.key" rows="3" [value]="field.value ?? ''" (change)="setText(field, $event)"></textarea>
+            }
+            @case ('ref') {
+                <div class="ref">
+                    <input [id]="'field-' + field.key" type="text" class="mono" [attr.list]="'refs-' + field.key"
+                           [class.invalid]="field.present && !refExists(field.value) && ('' + field.value).startsWith('#')"
+                           [value]="field.value ?? ''" (change)="setText(field, $event)"/>
+                    <datalist [id]="'refs-' + field.key">
+                        @for (target of refOptions(field); track target) {
+                            <option [value]="target"></option>
+                        }
+                    </datalist>
+                    @if (refExists(field.value)) {
+                        <button type="button" class="ghost icon" title="Open what this points to" aria-label="Open" (click)="store.openRef(field.value)">&rarr;</button>
+                    }
+                </div>
+            }
+            @case ('enumList') {
+                <div class="checks">
+                    @for (option of field.options; track $index) {
+                        <label class="check"><input type="checkbox" [checked]="isChecked(field, option)" (change)="toggleEnumItem(field, option, $event)"/> {{ option }}</label>
+                    }
+                </div>
+            }
+            @case ('textList') {
+                <div class="tags">
+                    @for (item of asList(field.value); track $index) {
+                        <span class="tag">{{ item }}<button type="button" class="x" aria-label="Remove" (click)="removeListText(field, $index)">&#10005;</button></span>
+                    }
+                    <input [id]="'field-' + field.key" type="text" class="tag-input" placeholder="Add and press Enter"
+                           (keydown.enter)="addListText(field, $event)" (blur)="addListText(field, $event)"/>
+                </div>
+            }
+            @case ('any') {
+                <textarea [id]="'field-' + field.key" class="mono" rows="2" spellcheck="false" [value]="jsonText(field.value)"
+                          [class.invalid]="fieldError(field)" (change)="setJson(field, $event)"></textarea>
+                @if (fieldError(field); as error) {
+                    <span class="hint error">Not saved - {{ error }}</span>
+                } @else {
+                    <span class="hint">JSON value</span>
+                }
+            }
+            @default {
+                <input [id]="'field-' + field.key" type="text" [value]="field.value ?? ''" (change)="setText(field, $event)"/>
+            }
+        }
+        @for (issue of field.issues; track $index) {
+            <span class="hint" [class.error]="issue.level === 'error'" [class.warn]="issue.level === 'warning'">{{ issue.message }}</span>
+        }
+        @if (field.hint && field.issues.length === 0) {
+            <span class="hint">{{ field.hint }}</span>
+        }
+    </div>
+</ng-template>
+
+<!-- An object, map or list inside the page: a row to open, or its entries in place. -->
+<ng-template #nestedTpl let-n>
+    <section class="card">
+        @if (n.entries === null) {
+            <div class="nested-row">
+                <code class="nested-key">{{ n.field.key }}</code>
+                @if (n.field.required) {
+                    <b class="req">*</b>
+                }
+                <span class="summary">{{ summaryOf(n.field) }}</span>
+                @if (isRef(n.field.value)) {
+                    <button type="button" class="ghost small" (click)="store.openRef(refOf(n.field.value))">Go to {{ refName(n.field.value) }} &rarr;</button>
+                }
+                <button type="button" class="ghost small" (click)="store.select(n.field.path)">Open &rarr;</button>
+                @if (!n.field.required) {
+                    <button type="button" class="ghost icon danger" title="Remove" aria-label="Remove" (click)="store.remove(n.field.path)">&#10005;</button>
+                }
+            </div>
+        } @else {
+            <div class="card-head">
+                <h2><code class="nested-key">{{ n.field.key }}</code> <span class="count">{{ n.entries.length }}</span></h2>
+                <button type="button" class="link" (click)="store.select(n.field.path)">Open &rarr;</button>
+            </div>
+            <ng-container *ngTemplateOutlet="entriesTpl; context: { $implicit: n.entries, listPath: n.field.path, list: n.field.kind === 'list' }"/>
+            <div class="add-entry">
+                @if (n.field.kind === 'list') {
+                    <button type="button" class="ghost small" (click)="addInline(n.field)">+ Add</button>
+                } @else {
+                    <input #key type="text" class="mono" [placeholder]="keyPlaceholder(n.field)" [attr.aria-label]="'New entry in ' + n.field.key"
+                           (keydown.enter)="addInline(n.field, key)"/>
+                    <button type="button" class="ghost small" (click)="addInline(n.field, key)">+ Add</button>
+                }
+            </div>
+        }
+    </section>
+</ng-template>
+
+<!-- The entries of a map or list. -->
+<ng-template #entriesTpl let-entries let-listPath="listPath" let-list="list">
+    @if (entries.length === 0) {
+        <p class="empty">None yet.</p>
+    } @else {
+        <div class="entries">
+            @for (entry of entries; track entry.key; let first = $first; let last = $last) {
+                <div class="entry" [class.has-error]="entry.level === 'error'" [class.has-warning]="entry.level === 'warning'">
+                    @if (entry.method) {
+                        <span class="method" [attr.data-method]="entry.method">{{ entry.method }}</span>
+                    }
+                    @if (entry.plain) {
+                        <code class="entry-key">{{ entry.label }}</code>
+                        <input type="text" class="entry-value" [value]="entry.value" [attr.aria-label]="entry.label" (change)="setPlainEntry(entry, $event)"/>
+                    } @else {
+                        <button type="button" class="entry-open" (click)="store.select(entry.path)">
+                            <code class="entry-key">{{ entry.label }}</code>
+                            <span class="summary">{{ entry.summary }}</span>
+                        </button>
+                    }
+                    @if (entry.level) {
+                        <span class="dot" [class.error]="entry.level === 'error'"></span>
+                    }
+                    <span class="entry-actions">
+                        <button type="button" class="ghost icon" title="Move up" aria-label="Move up" [disabled]="first" (click)="store.move(listPath, entry.key, -1)">&uarr;</button>
+                        <button type="button" class="ghost icon" title="Move down" aria-label="Move down" [disabled]="last" (click)="store.move(listPath, entry.key, 1)">&darr;</button>
+                        <button type="button" class="ghost icon danger" title="Remove" aria-label="Remove" (click)="store.remove(entry.path)">&#10005;</button>
+                    </span>
+                </div>
+            }
+        </div>
+    }
+</ng-template>

@@ -1,0 +1,112 @@
+<header class="bar">
+    <span class="brand">Swagger editor</span>
+    @if (store.loaded()) {
+        <span class="file" [title]="store.savesInPlace() ? 'Save writes into this file' : 'Save asks where to save, or downloads a copy'">
+            <span class="file-name">{{ store.fileName() }}</span>
+            <span class="kind">{{ store.kind() === 'json' ? 'JSON' : 'YAML' }}</span>
+            @if (store.dirty()) {
+                <span class="unsaved">unsaved changes</span>
+            } @else {
+                <span class="saved">saved</span>
+            }
+        </span>
+    }
+    <div class="bar-actions">
+        @if (store.loaded()) {
+            <button type="button" class="pill" [class.bad]="store.errorCount() > 0" [class.warn]="store.errorCount() === 0 && store.warningCount() > 0"
+                    [class.on]="store.showProblems()" (click)="store.showProblems.set(!store.showProblems())">
+                @if (store.issues().length === 0) {
+                    Valid OpenAPI 2.0
+                } @else {
+                    {{ store.errorCount() }} error(s), {{ store.warningCount() }} warning(s)
+                }
+            </button>
+            <button type="button" class="ghost icon" title="Undo (Ctrl+Z)" aria-label="Undo" [disabled]="!store.canUndo()" (click)="store.undo()">&#8630;</button>
+            <button type="button" class="ghost icon" title="Redo (Ctrl+Y)" aria-label="Redo" [disabled]="!store.canRedo()" (click)="store.redo()">&#8631;</button>
+        }
+        <button type="button" class="ghost" (click)="open()">Open&hellip;</button>
+        @if (store.loaded()) {
+            <button type="button" class="ghost" title="Ctrl+Shift+S" (click)="store.saveAs()">Save as&hellip;</button>
+            <button type="button" class="primary" title="Ctrl+S" [disabled]="!store.dirty()" (click)="store.save()">Save</button>
+        }
+    </div>
+    <input #fileInput type="file" accept=".json,.yaml,.yml,application/json,application/yaml" hidden (change)="picked($event)"/>
+</header>
+
+@if (!store.loaded()) {
+    <main class="welcome">
+        <div class="welcome-card" [class.dragging]="dragging()">
+            <h1>Edit a Swagger file</h1>
+            <p>
+                Open an OpenAPI 2.0 (Swagger) file in JSON or YAML. Every part of it gets a form built from the
+                specification, with its mandatory fields marked and the file checked as you edit.
+            </p>
+            <div class="welcome-actions">
+                <button type="button" class="primary big" (click)="open()">Open a file&hellip;</button>
+                <button type="button" class="ghost big" (click)="openSample()">Try the sample</button>
+            </div>
+            <div class="welcome-new">
+                <span class="muted">Start a new API:</span>
+                <button type="button" class="link" (click)="newDocument('yaml')">YAML</button>
+                <button type="button" class="link" (click)="newDocument('json')">JSON</button>
+            </div>
+            <p class="muted small">Or drop a file anywhere on this page. Files never leave your browser.</p>
+            @if (!store.canPickFiles) {
+                <p class="note">
+                    This browser cannot write back into an opened file, so Save downloads a copy. Chrome and Edge save directly.
+                </p>
+            }
+        </div>
+    </main>
+} @else {
+    <div class="workspace">
+        <aside class="side">
+            <app-outline/>
+        </aside>
+        <main class="main">
+            @if (store.showProblems()) {
+                <div class="problems">
+                    <h1>Problems</h1>
+                    @if (!store.keepsFormatting()) {
+                        <p class="note">
+                            This file's layout cannot be reproduced exactly (spacing or line breaks), so the first save will
+                            re-format it. The content stays the same.
+                        </p>
+                    }
+                    @if (store.issues().length === 0) {
+                        <p class="ok">No problems: the document follows the OpenAPI 2.0 specification, and every reference points at something in it.</p>
+                    }
+                    @for (group of problemGroups(); track group.name) {
+                        <section class="card">
+                            <h2>{{ group.name }} <span class="count">{{ group.issues.length }}</span></h2>
+                            <ul class="issue-list">
+                                @for (issue of group.issues; track $index) {
+                                    <li [class.error]="issue.level === 'error'">
+                                        <button type="button" class="link mono" (click)="store.selectNearest(issue.path)">{{ where(issue) }}</button>
+                                        <span>{{ issue.message }}</span>
+                                    </li>
+                                }
+                            </ul>
+                        </section>
+                    }
+                </div>
+            } @else {
+                <app-detail/>
+            }
+        </main>
+    </div>
+}
+
+@if (dragging()) {
+    <div class="drop-veil">Drop the file to open it</div>
+}
+
+@if (store.toast(); as toast) {
+    <div class="toast" [class.error]="toast.kind === 'error'" role="status">
+        <span>{{ toast.message }}</span>
+        @if (toast.undoable && store.canUndo()) {
+            <button type="button" class="link" (click)="store.undo()">Undo</button>
+        }
+        <button type="button" class="link close" aria-label="Dismiss" (click)="store.dismissToast()">&#10005;</button>
+    </div>
+}
