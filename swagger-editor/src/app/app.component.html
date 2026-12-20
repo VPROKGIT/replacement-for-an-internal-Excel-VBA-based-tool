@@ -90,6 +90,10 @@
                         </section>
                     }
                 </div>
+            } @else if (screen() === 'ws') {
+                <app-ws/>
+            } @else if (screen() === 'type') {
+                <app-data-type/>
             } @else {
                 <app-detail/>
             }

@@ -1,53 +1,103 @@
 <div class="tools">
-    <input type="search" placeholder="Search paths, operations, models" aria-label="Search"
+    <input type="search" placeholder="Search" aria-label="Search web services and data types"
            [value]="filter()" (input)="filter.set($any($event.target).value)"/>
 </div>
 
 <nav class="outline" aria-label="Document outline">
-    @for (section of items(); track section.label) {
-        <div class="section">
-            <div class="section-head" [class.selected]="isSelected(section)" role="button" tabindex="0"
-                 (click)="store.select(section.path)" (keydown.enter)="store.select(section.path)">
-                <span>{{ section.label }}</span>
-                @if (section.path.length > 0) {
-                    <span class="count">{{ section.children.length }}</span>
-                }
-                @if (level(section); as l) {
-                    <span class="dot" [class.error]="l === 'error'"></span>
-                }
-            </div>
-            <ng-container *ngTemplateOutlet="branch; context: { $implicit: section.children, depth: 0 }"/>
-            @if (section.children.length === 0 && section.path.length > 0) {
-                <p class="empty">None yet</p>
-            }
-        </div>
-    }
-</nav>
+    <div class="row settings" role="button" tabindex="0" [class.selected]="settingsSelected()"
+         (click)="store.select([])" (keydown.enter)="store.select([])">
+        <span class="gear" aria-hidden="true">&#9881;</span>
+        <span class="label">API settings</span>
+        @if (settingsLevel(); as l) {
+            <span class="dot" [class.error]="l === 'error'"></span>
+        }
+    </div>
 
-<ng-template #branch let-items let-depth="depth">
-    @for (item of items; track item.path.join('/')) {
-        @if (shown(item)) {
-            <div class="row" role="button" tabindex="0"
-                 [class.selected]="isSelected(item)" [class.inside]="contains(item)"
-                 [style.padding-left.px]="8 + depth * 14"
-                 (click)="store.select(item.path)" (keydown.enter)="store.select(item.path)">
-                @if (item.children.length > 0) {
-                    <button type="button" class="chevron" [class.open]="open(item)" [attr.aria-label]="open(item) ? 'Collapse' : 'Expand'"
-                            (click)="toggle($event, item)">&#9656;</button>
-                } @else {
-                    <span class="chevron-space"></span>
-                }
-                @if (item.method) {
-                    <span class="method" [attr.data-method]="item.method">{{ item.method }}</span>
-                }
-                <span class="label" [class.mono]="item.path[0] === 'paths' && !item.method">{{ item.label }}</span>
-                @if (level(item); as l) {
+    <section class="box">
+        <h2 role="button" tabindex="0" [class.selected]="sectionSelected(['paths'])"
+            (click)="store.select(['paths'])" (keydown.enter)="store.select(['paths'])">
+            WS <span class="count">{{ services().length }}</span>
+        </h2>
+        @for (row of shown(services()); track row.label) {
+            <div class="row" role="button" tabindex="0" [class.selected]="isSelected(row)"
+                 (click)="store.select(row.path)" (keydown.enter)="store.select(row.path)">
+                <span class="label mono">{{ row.label }}</span>
+                <span class="methods">
+                    @for (m of row.methods; track m) {
+                        <span class="m" [attr.data-method]="m" [title]="m.toUpperCase()">{{ m.charAt(0).toUpperCase() }}</span>
+                    }
+                </span>
+                @if (level(row.path); as l) {
                     <span class="dot" [class.error]="l === 'error'"></span>
                 }
             </div>
-            @if (item.children.length > 0 && open(item)) {
-                <ng-container *ngTemplateOutlet="branch; context: { $implicit: item.children, depth: depth + 1 }"/>
+        } @empty {
+            <p class="empty">No web services yet.</p>
+        }
+        <div class="add">
+            <input type="text" class="mono" placeholder="/new/path" aria-label="New web service path"
+                   [value]="newPath()" (input)="newPath.set($any($event.target).value)" (keydown.enter)="addService()"/>
+            <button type="button" class="ghost icon" title="Add web service" aria-label="Add web service" (click)="addService()">+</button>
+        </div>
+    </section>
+
+    <section class="box">
+        <h2 role="button" tabindex="0" [class.selected]="sectionSelected(['definitions'])"
+            (click)="store.select(['definitions'])" (keydown.enter)="store.select(['definitions'])">
+            Data types <span class="count">{{ dataTypes().length }}</span>
+        </h2>
+        @for (row of shown(dataTypes()); track row.label) {
+            <div class="row" role="button" tabindex="0" [class.selected]="isSelected(row)"
+                 (click)="store.select(row.path)" (keydown.enter)="store.select(row.path)">
+                <span class="label">{{ row.label }}</span>
+                @if (level(row.path); as l) {
+                    <span class="dot" [class.error]="l === 'error'"></span>
+                }
+            </div>
+        } @empty {
+            <p class="empty">No data types yet.</p>
+        }
+        <div class="add">
+            <input type="text" placeholder="New data type" aria-label="New data type name"
+                   [value]="newType()" (input)="newType.set($any($event.target).value)" (keydown.enter)="addDataType()"/>
+            <button type="button" class="ghost icon" title="Add data type" aria-label="Add data type" (click)="addDataType()">+</button>
+        </div>
+    </section>
+
+    <section class="shared">
+        <button type="button" class="fold" [attr.aria-expanded]="sharedOpen() || !!filter().trim()" (click)="sharedOpen.set(!sharedOpen())">
+            <span class="chevron" [class.open]="sharedOpen() || !!filter().trim()">&#9656;</span>
+            Shared parameters &amp; responses
+            <span class="count">{{ sharedParameters().length + sharedResponses().length }}</span>
+            @if (level(['parameters']) || level(['responses']); as l) {
+                <span class="dot" [class.error]="l === 'error'"></span>
+            }
+        </button>
+        @if (sharedOpen() || filter().trim()) {
+            <h3 role="button" tabindex="0" (click)="store.select(['parameters'])" (keydown.enter)="store.select(['parameters'])">Parameters</h3>
+            @for (row of shown(sharedParameters()); track row.label) {
+                <div class="row" role="button" tabindex="0" [class.selected]="isSelected(row)"
+                     (click)="store.select(row.path)" (keydown.enter)="store.select(row.path)">
+                    <span class="label">{{ row.label }}</span>
+                    @if (level(row.path); as l) {
+                        <span class="dot" [class.error]="l === 'error'"></span>
+                    }
+                </div>
+            } @empty {
+                <p class="empty">None</p>
+            }
+            <h3 role="button" tabindex="0" (click)="store.select(['responses'])" (keydown.enter)="store.select(['responses'])">Responses</h3>
+            @for (row of shown(sharedResponses()); track row.label) {
+                <div class="row" role="button" tabindex="0" [class.selected]="isSelected(row)"
+                     (click)="store.select(row.path)" (keydown.enter)="store.select(row.path)">
+                    <span class="label">{{ row.label }}</span>
+                    @if (level(row.path); as l) {
+                        <span class="dot" [class.error]="l === 'error'"></span>
+                    }
+                </div>
+            } @empty {
+                <p class="empty">None</p>
             }
         }
-    }
-</ng-template>
+    </section>
+</nav>

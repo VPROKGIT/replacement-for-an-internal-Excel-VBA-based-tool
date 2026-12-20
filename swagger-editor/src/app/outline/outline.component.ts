@@ -1,29 +1,25 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { EditorStore } from '../editor.store';
-import { Segment, isObject, samePath, startsWith, toPointer } from '../spec/json-path';
+import { Segment, isObject, samePath, startsWith } from '../spec/json-path';
 import { METHOD_ORDER } from '../spec/labels';
 
-export interface OutlineItem {
+export interface OutlineRow {
     label: string;
     path: Segment[];
-    /** HTTP method of an operation, shown as a coloured badge. */
-    method?: string;
-    /** Extra text the search also looks at (summary, operationId). */
+    /** The methods a WS has, shown as small badges. */
+    methods?: string[];
+    /** Extra text the search also looks at (summaries, operationIds). */
     hint?: string;
-    section?: boolean;
-    children: OutlineItem[];
 }
 
 /**
- * The left pane: the API as its readers think of it - general settings, then paths with their
- * operations, models, shared parameters and responses. Sections are always listed, even when
- * the document has none yet, so that there is somewhere to add the first one.
+ * The left column, as the product owner sketched it: a search box, the web services (one row per
+ * path), and the data types. The API's general settings sit above them, and the shared parameters
+ * and responses - used less often - in a folded section below.
  */
 @Component({
     selector: 'app-outline',
     standalone: true,
-    imports: [NgTemplateOutlet],
     changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './outline.component.html',
     styleUrl: './outline.component.css',
@@ -31,101 +27,96 @@ export interface OutlineItem {
 export class OutlineComponent {
     readonly store = inject(EditorStore);
     readonly filter = signal('');
-    readonly collapsed = signal<ReadonlySet<string>>(new Set());
+    readonly sharedOpen = signal(false);
+    readonly newPath = signal('');
+    readonly newType = signal('');
 
-    readonly items = computed<OutlineItem[]>(() => {
-        const data = this.store.data() ?? {};
-        const entries = (key: string, make: (name: string, value: unknown) => OutlineItem): OutlineItem[] => {
-            const section = data[key];
-            return isObject(section) ? Object.entries(section).filter(([name]) => !name.startsWith('x-')).map(([name, value]) => make(name, value)) : [];
-        };
-        const general: OutlineItem = {
-            label: 'General', path: [], section: true, children: [
-                { label: 'Info', path: ['info'], children: [] },
-                ...(Array.isArray(data['tags']) ? [{ label: 'Tags', path: ['tags'] as Segment[], children: [] }] : []),
-                {
-                    label: 'Security schemes', path: ['securityDefinitions'],
-                    children: entries('securityDefinitions', name => ({ label: name, path: ['securityDefinitions', name], children: [] })),
-                },
-            ],
-        };
-        const paths: OutlineItem = {
-            label: 'Paths', path: ['paths'], section: true,
-            children: entries('paths', (route, item) => ({
-                label: route, path: ['paths', route],
-                children: isObject(item)
-                    ? METHOD_ORDER.filter(m => isObject(item[m])).map(method => {
-                        const operation = item[method] as Record<string, unknown>;
-                        return {
-                            label: String(operation['summary'] || operation['operationId'] || method.toUpperCase()),
-                            hint: [operation['operationId'], operation['summary']].filter(Boolean).join(' '),
-                            method, path: ['paths', route, method], children: [],
-                        };
-                    })
-                    : [],
-            })),
-        };
-        const simple = (key: string, label: string): OutlineItem => ({
-            label, path: [key], section: true,
-            children: entries(key, name => ({ label: name, path: [key, name], children: [] })),
-        });
-        return [general, paths, simple('definitions', 'Models'), simple('parameters', 'Shared parameters'), simple('responses', 'Shared responses')];
-    });
+    private entries(key: string): [string, unknown][] {
+        const section = (this.store.data() ?? {})[key];
+        return isObject(section) ? Object.entries(section).filter(([name]) => !name.startsWith('x-')) : [];
+    }
 
-    /** While searching: the items that match, and those containing a match. Null otherwise. */
-    readonly visible = computed<Set<string> | null>(() => {
+    readonly services = computed<OutlineRow[]>(() => this.entries('paths').map(([route, item]) => {
+        const methods = isObject(item) ? METHOD_ORDER.filter(m => isObject(item[m])) : [];
+        const hint = methods.map(m => {
+            const op = (item as Record<string, any>)[m];
+            return `${op['summary'] ?? ''} ${op['operationId'] ?? ''}`;
+        }).join(' ');
+        return { label: route, path: ['paths', route], methods, hint };
+    }));
+
+    readonly dataTypes = computed<OutlineRow[]>(() =>
+        this.entries('definitions').map(([name, schema]) => ({
+            label: name, path: ['definitions', name],
+            hint: isObject(schema) && isObject(schema['properties']) ? Object.keys(schema['properties']).join(' ') : '',
+        })));
+
+    readonly sharedParameters = computed<OutlineRow[]>(() => this.entries('parameters').map(([name]) => ({ label: name, path: ['parameters', name] })));
+    readonly sharedResponses = computed<OutlineRow[]>(() => this.entries('responses').map(([name]) => ({ label: name, path: ['responses', name] })));
+
+    matches(row: OutlineRow): boolean {
         const text = this.filter().trim().toLowerCase();
-        if (!text) {
-            return null;
+        return !text || `${row.label} ${row.hint ?? ''}`.toLowerCase().includes(text);
+    }
+
+    shown(rows: OutlineRow[]): OutlineRow[] {
+        return rows.filter(row => this.matches(row));
+    }
+
+    /** A WS is selected whatever part of it is open (one of its operations, a parameter...). */
+    isSelected(row: OutlineRow): boolean {
+        return !this.store.showProblems() && startsWith(this.store.selected(), row.path);
+    }
+
+    settingsSelected(): boolean {
+        const selected = this.store.selected();
+        const top = String(selected[0] ?? '');
+        return !this.store.showProblems()
+            && (selected.length === 0 || !['paths', 'definitions', 'parameters', 'responses'].includes(top));
+    }
+
+    sectionSelected(path: Segment[]): boolean {
+        return !this.store.showProblems() && samePath(this.store.selected(), path);
+    }
+
+    level(path: Segment[]): 'error' | 'warning' | null {
+        const issues = this.store.issuesUnder(path);
+        return issues.length === 0 ? null : issues.some(i => i.level === 'error') ? 'error' : 'warning';
+    }
+
+    settingsLevel(): 'error' | 'warning' | null {
+        const issues = this.store.issues().filter(i => !['paths', 'definitions', 'parameters', 'responses'].includes(String(i.path[0])));
+        return issues.length === 0 ? null : issues.some(i => i.level === 'error') ? 'error' : 'warning';
+    }
+
+    addService(): void {
+        let route = this.newPath().trim();
+        if (!route) {
+            return;
         }
-        const shown = new Set<string>();
-        const visit = (item: OutlineItem): boolean => {
-            const own = `${item.label} ${item.hint ?? ''} ${item.method ?? ''}`.toLowerCase().includes(text);
-            const below = item.children.map(visit).some(Boolean);
-            if (own || below) {
-                shown.add(toPointer(item.path));
-            }
-            return own || below;
-        };
-        this.items().forEach(visit);
-        return shown;
-    });
-
-    shown(item: OutlineItem): boolean {
-        return item.section || (this.visible()?.has(toPointer(item.path)) ?? true);
-    }
-
-    open(item: OutlineItem): boolean {
-        return this.visible() !== null || !this.collapsed().has(toPointer(item.path));
-    }
-
-    toggle(event: Event, item: OutlineItem): void {
-        event.stopPropagation();
-        const key = toPointer(item.path);
-        this.collapsed.update(set => {
-            const next = new Set(set);
-            next.has(key) ? next.delete(key) : next.add(key);
-            return next;
-        });
-    }
-
-    isSelected(item: OutlineItem): boolean {
-        return !this.store.showProblems() && samePath(item.path, this.store.selected());
-    }
-
-    /** Whether the selection is somewhere inside this item (a field of an operation, say). */
-    contains(item: OutlineItem): boolean {
-        return item.path.length > 0 && startsWith(this.store.selected(), item.path) && !this.isSelected(item);
-    }
-
-    /** 'error', 'warning' or null: the worst problem inside this item (not inside its listed children). */
-    level(item: OutlineItem): 'error' | 'warning' | null {
-        const issues = item.path.length === 0
-            ? this.store.issues().filter(i => !['paths', 'definitions', 'parameters', 'responses'].includes(String(i.path[0])))
-            : this.store.issuesUnder(item.path);
-        if (issues.length === 0) {
-            return null;
+        if (!route.startsWith('/')) {
+            route = '/' + route;
         }
-        return issues.some(i => i.level === 'error') ? 'error' : 'warning';
+        if (this.entries('paths').some(([r]) => r === route)) {
+            this.store.show({ kind: 'error', message: `"${route}" already exists.` });
+            return;
+        }
+        if (this.store.addEntry(['paths'], route)) {
+            this.newPath.set('');
+        }
+    }
+
+    addDataType(): void {
+        const name = this.newType().trim();
+        if (!name) {
+            return;
+        }
+        if (this.entries('definitions').some(([n]) => n === name)) {
+            this.store.show({ kind: 'error', message: `There is already a data type "${name}".` });
+            return;
+        }
+        if (this.store.addEntry(['definitions'], name)) {
+            this.newType.set('');
+        }
     }
 }

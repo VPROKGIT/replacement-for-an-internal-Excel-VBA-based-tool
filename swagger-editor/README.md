@@ -21,8 +21,25 @@ GitHub Pages site (see `.github/workflows/pages.yml`).
 
 ## What it does
 
-- **Outline**: general settings, paths with their operations (coloured by method), models, shared
-  parameters and shared responses.
+The layout follows the product owner's sketch.
+
+- **Left column**: a search box, **API settings**, the **WS** box (one row per path, with badges for
+  its methods) and the **Data types** box (the models). Shared parameters and responses sit in a
+  folded section below.
+- **A web service** (a path) shows:
+  - its **URL**, editable;
+  - the **parameters** shared by all its methods;
+  - a tab per method: GET, POST, PUT and DELETE always, PATCH, HEAD and OPTIONS when used or added.
+- **Each method tab** has its details (summary, operationId, tags, description), then **Input**
+  (parameters and request body) and **Return** (status code, description, returned type). These rows
+  are edited directly, with a type picker offering plain values, the document's data types and
+  lists of either.
+- **A data type** shows as a table of its fields: name, type, required, description. A data type
+  built with `allOf` says which ones it includes.
+- **"All fields"** (and the "…" on a row) opens the complete form for anything less common:
+  - formats, limits, examples, headers, security, extensions;
+  - the complete form covers everything in the specification;
+  - picking the WS or data type in the outline brings the simple screen back.
 - **Forms** for everything in the specification:
   - each field gets a control for its kind: a list of allowed values, true/false, a number, text, a
     list of texts, a reference picker, or JSON for values that can be anything;
@@ -85,8 +102,11 @@ The document is checked on every change, in two layers:
 | `src/app/spec/checks.ts` | The checks. |
 | `src/app/spec/edits.ts` | Changes: renames that keep references, reordering, starting values. |
 | `src/app/spec/labels.ts` | Names and one-line summaries for the screens. |
+| `src/app/spec/types.ts` | The type picker's choices, and applying one without losing the rest. |
 | `src/app/editor.store.ts` | The open file as signals: undo/redo, selection, open and save. |
-| `src/app/outline/`, `src/app/detail/` | The two panes. |
+| `src/app/outline/` | The left column. |
+| `src/app/ws/`, `src/app/data-type/` | The web service and data type screens of the sketch. |
+| `src/app/detail/` | The complete form, for everything else. |
 | `src/app/spec/sample.ts` | A made-up API for "Try the sample" and the tests. |
 
 ## Tests

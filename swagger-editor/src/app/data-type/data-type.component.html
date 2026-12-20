@@ -1,0 +1,90 @@
+<section class="card">
+    <div class="head">
+        <div class="field name">
+            <label class="caption" for="dt-name">Data type</label>
+            <input id="dt-name" class="name-input" [value]="name()" title="Renaming updates every reference to it"
+                   (change)="rename($event)" (keydown.enter)="$any($event.target).blur()"/>
+        </div>
+        <div class="head-actions">
+            <button type="button" class="ghost small" title="Every field of this data type" (click)="store.openFullForm(path())">All fields</button>
+            <button type="button" class="ghost small danger" (click)="deleteType()">Delete</button>
+        </div>
+    </div>
+    <label class="field">
+        <span class="caption">Description</span>
+        <textarea rows="2" [value]="model()['description'] ?? ''" (change)="setDescription($event)"></textarea>
+    </label>
+    @if (combines().length > 0) {
+        <p class="combines">
+            Includes every field of
+            @for (ref of combines(); track ref; let last = $last) {
+                <button type="button" class="link" (click)="store.openRef(ref)">{{ refName(ref) }}</button>{{ last ? ', plus the fields below.' : ', ' }}
+            }
+        </p>
+    }
+</section>
+
+@if (issues().length > 0) {
+    <ul class="issues">
+        @for (issue of issues(); track $index) {
+            <li [class.error]="issue.level === 'error'">
+                @if (where(issue); as w) {
+                    <button type="button" class="link mono" (click)="store.selectNearest(issue.path)">{{ w }}</button>
+                }
+                {{ issue.message }}
+            </li>
+        }
+    </ul>
+}
+
+<section class="card">
+    <h2>Fields <span class="count">{{ fields().length }}</span></h2>
+    @if (notAnObject()) {
+        <p class="empty">
+            This data type is not an object with fields (it is "{{ model()['type'] }}"). Use "All fields" to edit it.
+        </p>
+    } @else {
+        @if (fields().length === 0) {
+            <p class="empty">No fields yet.</p>
+        } @else {
+            <div class="rows">
+                <div class="row head">
+                    <span>Name</span><span>Type</span><span title="Required">Req.</span><span>Description</span><span></span>
+                </div>
+                @for (f of fields(); track f.name; let first = $first; let last = $last) {
+                    <div class="row" [class.problem]="issuesAt(f.path).length > 0">
+                        <input type="text" class="mono" aria-label="Field name" [value]="f.name" (change)="renameField(f, $event)"
+                               (keydown.enter)="$any($event.target).blur()"/>
+                        <app-type-picker [value]="f.value" label="Field type" (chosen)="setType(f, $event)"/>
+                        <input type="checkbox" aria-label="Required" [checked]="f.required" (change)="setRequired(f, $event)"/>
+                        <input type="text" aria-label="Field description" [value]="f.value['description'] ?? ''" (change)="setFieldDescription(f, $event)"/>
+                        <span class="row-actions">
+                            <button type="button" class="ghost icon" title="Move up" aria-label="Move up" [disabled]="first" (click)="move(f, -1)">&uarr;</button>
+                            <button type="button" class="ghost icon" title="Move down" aria-label="Move down" [disabled]="last" (click)="move(f, 1)">&darr;</button>
+                            <button type="button" class="ghost icon" title="Every property of this field (format, example, limits...)" aria-label="All fields"
+                                    (click)="store.select(f.path)">&hellip;</button>
+                            <button type="button" class="ghost icon danger" title="Remove" aria-label="Remove" (click)="removeField(f)">&#10005;</button>
+                        </span>
+                    </div>
+                }
+            </div>
+        }
+        <div class="add">
+            <input #fieldName type="text" class="mono" placeholder="New field name" aria-label="New field name" (keydown.enter)="addField(fieldName)"/>
+            <button type="button" class="ghost small" (click)="addField(fieldName)">+ Field</button>
+        </div>
+    }
+</section>
+
+<section class="card">
+    <h2>Used by <span class="count">{{ usedBy().length }}</span></h2>
+    @if (usedBy().length === 0) {
+        <p class="empty">Nothing uses this data type yet.</p>
+    } @else {
+        <div class="links">
+            @for (use of usedBy(); track $index) {
+                <button type="button" class="link mono" (click)="store.selectNearest(use)">{{ usedByLabel(use) }}</button>
+            }
+        </div>
+    }
+</section>

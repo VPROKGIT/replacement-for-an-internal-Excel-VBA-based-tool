@@ -1,9 +1,13 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, signal, viewChild } from '@angular/core';
+import { DataTypeComponent } from './data-type/data-type.component';
 import { DetailComponent } from './detail/detail.component';
 import { EditorStore } from './editor.store';
 import { OutlineComponent } from './outline/outline.component';
 import { Issue } from './spec/checks';
+import { isObject } from './spec/json-path';
+import { METHOD_ORDER } from './spec/labels';
 import { SAMPLE_FILE_NAME, SAMPLE_YAML } from './spec/sample';
+import { WsComponent } from './ws/ws.component';
 
 /**
  * The whole screen: a toolbar, the outline on the left and the selected part on the right. Before
@@ -12,7 +16,7 @@ import { SAMPLE_FILE_NAME, SAMPLE_YAML } from './spec/sample';
 @Component({
     selector: 'app-root',
     standalone: true,
-    imports: [OutlineComponent, DetailComponent],
+    imports: [OutlineComponent, DetailComponent, WsComponent, DataTypeComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './app.component.html',
     styleUrl: './app.component.css',
@@ -21,6 +25,24 @@ export class AppComponent {
     readonly store = inject(EditorStore);
     readonly dragging = signal(false);
     private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
+
+    /**
+     * Which screen shows the selection: a web service (a path, or one of its methods), a data type,
+     * or - for everything else, and whenever "All fields" was asked for - the complete form.
+     */
+    readonly screen = computed<'ws' | 'type' | 'form'>(() => {
+        const selected = this.store.selected();
+        if (this.store.fullForm()) {
+            return 'form';
+        }
+        if (selected[0] === 'paths' && (selected.length === 2 || (selected.length === 3 && METHOD_ORDER.includes(String(selected[2]))))) {
+            return isObject(this.store.valueAt(selected.slice(0, 2))) ? 'ws' : 'form';
+        }
+        if (selected[0] === 'definitions' && selected.length === 2 && isObject(this.store.valueAt(selected))) {
+            return 'type';
+        }
+        return 'form';
+    });
 
     /** Problems grouped by the top-level part of the document they are in. */
     readonly problemGroups = computed(() => {
