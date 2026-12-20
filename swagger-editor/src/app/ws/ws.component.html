@@ -1,0 +1,197 @@
+<!-- URL -->
+<section class="card url-card">
+    <label class="caption" for="ws-url">URL</label>
+    <div class="url-row">
+        <input id="ws-url" class="url mono" [value]="route()" (change)="renameRoute($event)" (keydown.enter)="$any($event.target).blur()"/>
+        <button type="button" class="ghost small" title="Every field of this WS" (click)="store.openFullForm(wsPath())">All fields</button>
+        <button type="button" class="ghost small danger" (click)="deleteWs()">Delete WS</button>
+    </div>
+</section>
+
+@if (issues().length > 0) {
+    <ul class="issues">
+        @for (issue of issues(); track $index) {
+            <li [class.error]="issue.level === 'error'">
+                <button type="button" class="link mono" (click)="store.selectNearest(issue.path)">{{ where(issue) }}</button>
+                {{ issue.message }}
+            </li>
+        }
+    </ul>
+}
+
+<!-- Parameters of the whole WS -->
+<section class="card">
+    <div class="card-head">
+        <h2>Parameters <span class="muted normal">for every method of this URL</span></h2>
+    </div>
+    <ng-container *ngTemplateOutlet="paramTable; context: { $implicit: wsParams(), owner: wsPath() }"/>
+</section>
+
+<!-- Methods -->
+<section class="card methods-card">
+    <div class="tabs" role="tablist">
+        @for (m of tabs(); track m) {
+            <button type="button" role="tab" class="tab" [attr.data-method]="m" [class.active]="m === method()"
+                    [class.absent]="!presentMethods().includes(m)" [attr.aria-selected]="m === method()" (click)="selectMethod(m)">
+                {{ m.toUpperCase() }}
+                @if (tabLevel(m); as l) {
+                    <span class="dot" [class.error]="l === 'error'"></span>
+                }
+            </button>
+        }
+        @if (otherMethods().length > 0) {
+            <select class="more-methods" aria-label="Add another method" (change)="addOtherMethod($event)">
+                <option value="">+</option>
+                @for (m of otherMethods(); track m) {
+                    <option [value]="m">{{ m.toUpperCase() }}</option>
+                }
+            </select>
+        }
+    </div>
+
+    @if (op(); as operation) {
+        <div class="tab-body">
+            <!-- Details -->
+            <div class="details">
+                <label class="field">
+                    <span class="caption">Summary</span>
+                    <input type="text" [value]="operation['summary'] ?? ''" (change)="setOp('summary', $event)"/>
+                </label>
+                <label class="field">
+                    <span class="caption">operationId</span>
+                    <input type="text" class="mono" [value]="operation['operationId'] ?? ''" (change)="setOp('operationId', $event)"/>
+                </label>
+                <label class="field">
+                    <span class="caption">Tags</span>
+                    <input type="text" placeholder="comma separated" [value]="tags()" (change)="setTags($event)"/>
+                </label>
+                <label class="field wide">
+                    <span class="caption">Description</span>
+                    <textarea rows="2" [value]="operation['description'] ?? ''" (change)="setOp('description', $event)"></textarea>
+                </label>
+                <div class="details-foot">
+                    <label class="check"><input type="checkbox" [checked]="operation['deprecated'] === true" (change)="setOp('deprecated', $event, 'flag')"/> Deprecated</label>
+                    <span class="spacer"></span>
+                    <button type="button" class="ghost small" title="Every field of this method" (click)="store.openFullForm(opPath())">All fields</button>
+                    <button type="button" class="ghost small danger" (click)="deleteMethod()">Delete {{ method().toUpperCase() }}</button>
+                </div>
+            </div>
+
+            <!-- Input -->
+            <div class="block">
+                <h3>Input</h3>
+                <ng-container *ngTemplateOutlet="paramTable; context: { $implicit: opParams(), owner: opPath() }"/>
+
+                <div class="body">
+                    <span class="caption">Request body</span>
+                    @if (body(); as b) {
+                        <div class="body-row">
+                            <app-type-picker [value]="b.value['schema']" label="Request body type" (chosen)="setBodyType($event)"/>
+                            <label class="check"><input type="checkbox" [checked]="b.value['required'] === true" (change)="setRequired(b, $event)"/> required</label>
+                            <input type="text" placeholder="Description" aria-label="Body description" [value]="b.value['description'] ?? ''"
+                                   (change)="setParam(b, 'description', $event)"/>
+                            <button type="button" class="ghost icon" title="Every field of the body" aria-label="All fields" (click)="store.select(b.path)">&hellip;</button>
+                            <button type="button" class="ghost icon danger" title="Remove the body" aria-label="Remove the body" (click)="store.remove(b.path)">&#10005;</button>
+                        </div>
+                    } @else {
+                        <button type="button" class="ghost small" (click)="addBody()">+ Body</button>
+                    }
+                </div>
+            </div>
+
+            <!-- Return -->
+            <div class="block">
+                <h3>Return</h3>
+                @if (responses().length === 0) {
+                    <p class="empty">No responses yet. Every method needs at least one.</p>
+                } @else {
+                    <div class="rows">
+                        <div class="row head">
+                            <span>Code</span><span>Description</span><span>Returns</span><span></span>
+                        </div>
+                        @for (r of responses(); track r.code) {
+                            <div class="row response" [class.problem]="issuesAt(r.path).length > 0">
+                                <input type="text" class="mono code" [value]="r.code" aria-label="Status code" (change)="renameCode(r, $event)"/>
+                                @if (r.shared) {
+                                    <span class="shared">shared response <button type="button" class="link" (click)="store.openRef(r.value['$ref'])">{{ r.shared }}</button></span>
+                                } @else {
+                                    <input type="text" aria-label="Description" [value]="r.value['description'] ?? ''" (change)="setResponseDescription(r, $event)"/>
+                                    <app-type-picker [value]="r.value['schema']" [allowNone]="true" noneLabel="(nothing)" label="Returned type"
+                                                     (chosen)="setResponseType(r, $event)"/>
+                                }
+                                <span class="row-actions">
+                                    <button type="button" class="ghost icon" title="Every field of this response" aria-label="All fields" (click)="store.select(r.path)">&hellip;</button>
+                                    <button type="button" class="ghost icon danger" title="Remove" aria-label="Remove" (click)="store.remove(r.path)">&#10005;</button>
+                                </span>
+                            </div>
+                        }
+                    </div>
+                }
+                <div class="add">
+                    <input #code type="text" class="mono" placeholder="200, 404, default..." aria-label="New status code" (keydown.enter)="addResponse(code)"/>
+                    <button type="button" class="ghost small" (click)="addResponse(code)">+ Response</button>
+                    @if (sharedResponses().length > 0) {
+                        <select aria-label="Use a shared response" (change)="addSharedResponse(code, $event)">
+                            <option value="">+ Shared response&hellip;</option>
+                            @for (name of sharedResponses(); track name) {
+                                <option [value]="name">{{ name }}</option>
+                            }
+                        </select>
+                    }
+                </div>
+            </div>
+        </div>
+    } @else {
+        <div class="tab-body absent">
+            <p>This WS has no {{ method().toUpperCase() }} method.</p>
+            <button type="button" class="primary" (click)="addMethod(method())">+ Add {{ method().toUpperCase() }}</button>
+        </div>
+    }
+</section>
+
+<!-- A table of parameters, for the WS or for a method. -->
+<ng-template #paramTable let-rows let-owner="owner">
+    @if (rows.length > 0) {
+        <div class="rows">
+            <div class="row head param">
+                <span>Name</span><span>In</span><span>Type</span><span title="Required">Req.</span><span>Description</span><span></span>
+            </div>
+            @for (row of rows; track row.index) {
+                <div class="row param" [class.problem]="issuesAt(row.path).length > 0">
+                    @if (row.shared) {
+                        <span class="shared wide-cell">shared parameter <button type="button" class="link" (click)="store.openRef(row.value['$ref'])">{{ row.shared }}</button></span>
+                    } @else {
+                        <input type="text" class="mono" aria-label="Name" [value]="row.value['name'] ?? ''" (change)="setParam(row, 'name', $event)"/>
+                        <select aria-label="Where" (change)="setLocation(row, $event)">
+                            @for (l of locations; track l) {
+                                <option [value]="l" [selected]="row.value['in'] === l">{{ l }}</option>
+                            }
+                        </select>
+                        <app-type-picker [value]="row.value" [mode]="row.value['in'] === 'formData' ? 'form' : 'param'" label="Type"
+                                         (chosen)="setParamType(row, $event)"/>
+                        <input type="checkbox" aria-label="Required" [checked]="row.value['required'] === true" [disabled]="row.value['in'] === 'path'"
+                               (change)="setRequired(row, $event)"/>
+                        <input type="text" aria-label="Description" [value]="row.value['description'] ?? ''" (change)="setParam(row, 'description', $event)"/>
+                    }
+                    <span class="row-actions">
+                        <button type="button" class="ghost icon" title="Every field of this parameter" aria-label="All fields" (click)="store.select(row.path)">&hellip;</button>
+                        <button type="button" class="ghost icon danger" title="Remove" aria-label="Remove" (click)="store.remove(row.path)">&#10005;</button>
+                    </span>
+                </div>
+            }
+        </div>
+    } @else {
+        <p class="empty">None.</p>
+    }
+    <div class="add">
+        <button type="button" class="ghost small" (click)="addParam(owner)">+ Parameter</button>
+        @if (sharedParams().length > 0) {
+            <select aria-label="Use a shared parameter" (change)="addSharedParam(owner, $event)">
+                <option value="">+ Shared parameter&hellip;</option>
+                @for (name of sharedParams(); track name) {
+                    <option [value]="name">{{ name }}</option>
+                }
+            </select>
+        }
+    </div>
+</ng-template>

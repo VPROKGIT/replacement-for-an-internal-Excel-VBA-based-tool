@@ -13,6 +13,8 @@ export interface Toast {
 interface Snapshot {
     id: number;
     data: Record<string, unknown>;
+    /** What was open when the state was left: shown again when coming back to it. */
+    selected: Segment[];
 }
 
 const HISTORY_LIMIT = 200;
@@ -33,6 +35,8 @@ export class EditorStore {
     readonly kind = signal<FileKind>('yaml');
     readonly selected = signal<Segment[]>([]);
     readonly showProblems = signal(false);
+    /** Show the complete form of a WS or data type instead of its simplified screen. */
+    readonly fullForm = signal(false);
     readonly toast = signal<Toast | null>(null);
     readonly keepsFormatting = signal(true);
     readonly savesInPlace = signal(false);
@@ -209,7 +213,7 @@ export class EditorStore {
         if (JSON.stringify(next) === JSON.stringify(before)) {
             return result; // nothing changed: no undo step
         }
-        this.undoStack.update(stack => [...stack.slice(-(HISTORY_LIMIT - 1)), { id: this.stateId(), data: before }]);
+        this.undoStack.update(stack => [...stack.slice(-(HISTORY_LIMIT - 1)), { id: this.stateId(), data: before, selected: this.selected() }]);
         this.redoStack.set([]);
         this.data.set(next);
         this.stateId.set(this.nextStateId++);
@@ -234,10 +238,11 @@ export class EditorStore {
             return;
         }
         from.set(stack.slice(0, -1));
-        to.update(s => [...s, { id: this.stateId(), data: this.data()! }]);
+        to.update(s => [...s, { id: this.stateId(), data: this.data()!, selected: this.selected() }]);
         this.data.set(snapshot.data);
         this.stateId.set(snapshot.id);
-        this.selectNearest(this.selected());
+        // Back to what was open at the time, so undoing a rename shows the thing renamed.
+        this.selectNearest(snapshot.selected);
         this.toast.set(null);
     }
 
@@ -246,6 +251,13 @@ export class EditorStore {
     select(path: Path): void {
         this.selected.set([...path]);
         this.showProblems.set(false);
+        this.fullForm.set(false);
+    }
+
+    /** Opens the complete form of something that normally has a simplified screen. */
+    openFullForm(path: Path): void {
+        this.select(path);
+        this.fullForm.set(true);
     }
 
     /** The place itself if it is an object or list, else the closest one containing it. */
@@ -272,6 +284,14 @@ export class EditorStore {
     }
 
     // --- changes --------------------------------------------------------------------------------
+
+    /** Any change made of several steps, recorded as one undo step. */
+    update(apply: (data: Record<string, unknown>) => void): boolean {
+        return this.change(data => {
+            apply(data);
+            return true;
+        }) === true;
+    }
 
     /** Sets a value; undefined removes the field. */
     setValue(path: Path, value: unknown): void {

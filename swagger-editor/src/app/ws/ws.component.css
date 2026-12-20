@@ -1,0 +1,341 @@
+:host {
+    display: block;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 1.1rem 1.5rem 3rem;
+}
+
+.card {
+    margin-bottom: 0.9rem;
+    padding: 0.9rem 1.05rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+}
+
+.card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+}
+
+h2,
+h3,
+.caption {
+    margin: 0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+h2 .normal {
+    margin-left: 0.35rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+h3 {
+    margin-bottom: 0.5rem;
+    font-size: 0.8rem;
+    color: var(--ink);
+}
+
+.url-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.35rem;
+}
+
+.url {
+    flex: 1;
+    min-width: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+button.small {
+    padding: 0.25rem 0.65rem;
+    font-size: 0.8rem;
+}
+
+.issues {
+    list-style: none;
+    margin: 0 0 0.9rem;
+    padding: 0.55rem 0.9rem;
+    border: 1px solid var(--warning-line);
+    border-radius: 8px;
+    background: var(--warning-bg);
+    font-size: 0.86rem;
+}
+
+.issues li {
+    position: relative;
+    padding: 0.12rem 0 0.12rem 1.1rem;
+}
+
+.issues li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.55rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--warning);
+}
+
+.issues li.error::before {
+    background: var(--danger);
+}
+
+.issues .link {
+    margin-right: 0.35rem;
+    font-size: 0.78rem;
+}
+
+/* --- rows (parameters, responses) ------------------------------------------------------------- */
+
+.rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.row {
+    display: grid;
+    align-items: center;
+    gap: 0.4rem;
+    grid-template-columns: 5.5rem minmax(7rem, 1.2fr) minmax(8rem, 1.2fr) auto;
+}
+
+.row.param {
+    grid-template-columns: minmax(5.5rem, 1fr) 6rem minmax(6.5rem, 1fr) 2.2rem minmax(6rem, 1.4fr) auto;
+}
+
+.row.head {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.row.head span:nth-child(4) {
+    text-align: center;
+}
+
+.row input[type="text"],
+.row select {
+    width: 100%;
+    min-width: 0;
+    padding: 0.3rem 0.45rem;
+    font-size: 0.84rem;
+}
+
+.row input[type="checkbox"] {
+    justify-self: center;
+}
+
+.row.problem {
+    box-shadow: inset 3px 0 0 var(--danger);
+    padding-left: 0.4rem;
+}
+
+.shared {
+    color: var(--muted);
+    font-size: 0.86rem;
+}
+
+.wide-cell {
+    grid-column: 1 / 6;
+}
+
+.row.response .shared {
+    grid-column: 2 / 4;
+}
+
+.row-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.15rem;
+}
+
+.add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.55rem;
+}
+
+.add input {
+    width: 10rem;
+}
+
+.add select {
+    font-size: 0.8rem;
+}
+
+.empty {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.86rem;
+}
+
+/* --- method tabs ------------------------------------------------------------------------------ */
+
+.methods-card {
+    padding: 0;
+    overflow: hidden;
+}
+
+.tabs {
+    display: flex;
+    align-items: stretch;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+}
+
+.tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.6rem 1.1rem;
+    border: none;
+    border-right: 1px solid var(--line);
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--method);
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    font-weight: 700;
+}
+
+.tab.absent {
+    color: var(--muted);
+    font-weight: 500;
+    opacity: 0.7;
+}
+
+.tab.active {
+    border-bottom-color: var(--method);
+    background: var(--surface);
+    opacity: 1;
+}
+
+.tab:hover {
+    background: var(--surface);
+}
+
+.more-methods {
+    margin: 0.35rem 0.5rem;
+    padding: 0.2rem 0.4rem;
+    font-size: 0.8rem;
+}
+
+.dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: var(--warning);
+}
+
+.dot.error {
+    background: var(--danger);
+}
+
+.tab-body {
+    padding: 1rem 1.05rem 1.1rem;
+}
+
+.tab-body.absent {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    color: var(--muted);
+}
+
+.tab-body.absent p {
+    margin: 0;
+}
+
+.details {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem 0.9rem;
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.field.wide {
+    grid-column: 1 / -1;
+}
+
+.details-foot {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.spacer {
+    flex: 1;
+}
+
+.check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.86rem;
+    white-space: nowrap;
+}
+
+/* INPUT and RETURN: the two boxes inside the tab of the sketch. */
+.block {
+    margin-top: 0.9rem;
+    padding: 0.8rem 0.9rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+}
+
+.body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-top: 0.9rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed var(--line-strong);
+}
+
+.body-row {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1fr) auto minmax(10rem, 1.6fr) auto auto;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.body-row input[type="text"] {
+    min-width: 0;
+    padding: 0.3rem 0.45rem;
+    font-size: 0.84rem;
+}
+
+.body .ghost.small {
+    align-self: flex-start;
+}
+
+@media (max-width: 1000px) {
+    .details {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
